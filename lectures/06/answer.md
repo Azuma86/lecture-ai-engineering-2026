@@ -45,7 +45,7 @@
 
   `command` でローカル起動する用語集と Fetch、`url` で接続する AWS Knowledge のどちらも、モデルには名前・説明文・引数を持つツールとして渡った。設定上のサーバー名が接頭辞になるので、ログから呼び出し先を特定できた。
 
-  指定版の Fetch はモデルからの取得で `robots.txt` を確認し、非公開アドレスへのアクセスを既定で拒否する。AWS Knowledge は AWS が運用するサーバーで、実行ログの `search_phrase` にある検索語が AWS に渡る。[Fetch MCP Server の配布ページ](https://pypi.org/project/mcp-server-fetch/2026.11.11/)、[AWS Knowledge MCP Server の公式ドキュメント](https://awslabs.github.io/mcp/servers/aws-knowledge-mcp-server)
+  指定版の Fetch はモデルからの取得で `robots.txt` を確認し、非公開アドレスへのアクセスを既定で拒否する。AWS Knowledge は AWS が運用するサーバーで、実行ログの `search_phrase` にある検索語が AWS に渡る。
 
 ## 宿題
 
