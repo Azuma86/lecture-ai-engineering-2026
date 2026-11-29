@@ -52,6 +52,52 @@
 <!-- 基礎・実装・発展のどれか1つに取り組めば完了です。 -->
 
 - 取り組んだレベル：基礎 / 実装 / 発展
+
+  発展（Claude Code）
+
 - やったこと：
+
+  2026年11月29日に Claude Code の公式ドキュメントを読み、CLI と JSON による MCP サーバーの設定方法を、演習の `app/mcp_servers.json` と比較した。[Claude Code 公式ドキュメント「Connect Claude Code to tools via MCP」](https://code.claude.com/docs/en/mcp)
+
 - 結果：
+
+  | 調べること | 見るところ | Claude Code | 演習の `app/mcp_servers.json` |
+  | --- | --- | --- | --- |
+  | 設定を書く場所 | ファイルの名前と置き場所（または、登録するコマンド） | `claude mcp add` で登録する。プロジェクトで共有する設定はリポジトリ直下の `.mcp.json`、個人用の設定はホームディレクトリの `~/.claude.json` に保存される。 | `app/mcp_agent.py` が同じディレクトリにある `app/mcp_servers.json` を読む。 |
+  | コマンドで起動する書き方 | 演習の `"command"` にあたる部分 | CLI では `--transport stdio` を指定し、サーバーを起動するコマンドと引数を `--` の後ろに置く。JSON では `mcpServers` の下に `command` と `args` を書く。`type` の既定値は `stdio`。 | `glossary` と `fetch` を `command` と `args` で設定し、標準入出力で接続する。 |
+  | URL で接続する書き方 | 演習の `"url"` にあたる部分 | Streamable HTTP の場合、CLI では `--transport http` を指定する。JSON では `url` に加えて `"type": "http"` を書く。 | `aws` に `url` を書くと、クライアントが Streamable HTTP として扱う。 |
+  | 有効になる範囲 | そのプロジェクトだけか、すべてのプロジェクトか | `local`（既定）は自分の現在のプロジェクトのみ。`project` は現在のプロジェクトで、`.mcp.json` をバージョン管理すればチームと共有できる。`user` は同じ端末の自分の全プロジェクト。 | このリポジトリの `app/mcp_agent.py` が設定を使う。 |
+
+  演習の用語集と AWS Knowledge をプロジェクト単位で登録する CLI の例。リポジトリ直下で実行する想定で、`--scope project` を指定すると Claude Code が `.mcp.json` を作成または更新する。[サーバーの登録方法](https://code.claude.com/docs/en/mcp#installing-mcp-servers)、[設定の有効範囲](https://code.claude.com/docs/en/mcp#mcp-installation-scopes)
+
+  ```bash
+  claude mcp add --transport stdio --scope project glossary -- uv run python -m app.mcp_server
+  claude mcp add --transport http --scope project aws https://knowledge-mcp.global.api.aws
+  ```
+
+  演習の3サーバーを手書きで移す場合の `.mcp.json` の例。`glossary` と `fetch` の `command`・`args` は演習と同じで、`aws` には `type` を追加する。[他のクライアントの設定を使う方法](https://code.claude.com/docs/en/mcp#add-a-server-from-setup-instructions-written-for-another-client)
+
+  ```json
+  {
+    "mcpServers": {
+      "glossary": {
+        "command": "uv",
+        "args": ["run", "python", "-m", "app.mcp_server"]
+      },
+      "fetch": {
+        "command": "uvx",
+        "args": ["mcp-server-fetch==2026.11.11", "--no-readability-js"]
+      },
+      "aws": {
+        "type": "http",
+        "url": "https://knowledge-mcp.global.api.aws"
+      }
+    }
+  }
+  ```
+
+  登録内容と接続状態は `claude mcp list`、対話セッション内では `/mcp` で確認できる。プロジェクトで共有されたサーバーは、対話セッションで初めて使う前に承認が求められる。今回は公式ドキュメントで手順を確認した。Claude Code での実接続は未検証。[登録後の確認方法](https://code.claude.com/docs/en/mcp#managing-your-servers)
+
 - 気づき・疑問：
+
+  `mcpServers`、`command`、`args` は両方で共通なので、演習の用語集や Fetch の起動設定を再利用できる。AWS の設定は `url` だけだと Claude Code が `stdio` と解釈するため、移す際に `type` の確認が必要だと分かった。また、`local` の設定ファイルはホームディレクトリにあっても適用先は登録したプロジェクトだけなので、保存場所と有効範囲をそれぞれ確認する必要がある。
