@@ -78,20 +78,48 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+- どこまで進んだか：実装
+- やったこと：演習でデプロイしたチャットアプリについて、動作と公開範囲を確認し、AWS の構成と推論料金を整理した。Lambda のモデルを Nova Micro に変えて同じ質問で比較し、Nova Lite に戻した。
+- 基礎の記録
+  - **動作**：2026年12月7日 01:39:42（日本時間）に、`us.amazon.nova-lite-v1:0` が桃太郎について回答した。入力 10、出力 46、合計 56 トークンで、`stopReason` は `end_turn` だった。Lambda の `Duration` は 2,766.42 ms、コールドスタートの `Init Duration` は 342.73 ms、課金対象の `Billed Duration` は 3,110 ms だった。
+  - **公開範囲**：画面は URL を知っていればログイン前でも開ける。チャットの `POST /chat` には有効な Cognito の ID トークンが必要で、認証なしで送ると `HTTP/2 401` が返り、Lambda は呼ばれない。自己サインアップは無効で、講義の構成では `allowed_emails` に指定されて事前登録された利用者がログインできる。
+  - **月額試算**：100 人 × 1 日 10 回 × 20 日で月 20,000 回と仮定し、1 回あたりのトークン数には演習の実測値を使った。`us-east-1` の Amazon Nova Lite のオンデマンド料金は、100 万トークンあたり入力 0.06 USD、出力 0.24 USD。`20,000 × (10 × 0.06 + 46 × 0.24) ÷ 1,000,000 = 0.2328 USD/月`。無料枠・クレジット控除前の Bedrock 推論料金で、Lambda、API Gateway、CloudFront、S3、CloudWatch Logs などの料金は別途かかる。Lambda には月 100 万リクエスト・40 万 GB 秒の無料枠がある。配布アカウントへの無料枠やクレジットの適用状況は未確認。[Amazon Bedrock 料金](https://aws.amazon.com/bedrock/pricing/) · [AWS の Nova Lite 単価の記載](https://aws.amazon.com/blogs/migration-and-modernization/migrate-your-ai-workloads-to-amazon-bedrock-with-aws-transform/) · [AWS Lambda 料金](https://aws.amazon.com/lambda/pricing/) · [AWS Free Tier の適用条件](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html)
+- AI ツールを使った箇所と、自分で確かめた範囲：宿題では AI ツールで Terraform の構成確認、料金の出典確認と計算を行った。実装では Codex に plan の確認、適用、Lambda の呼び出し、ログの比較、復元を依頼した。
+- 気づき・疑問：試算には会話履歴のない 1 回分のログを使った。会話を続けると履歴も毎回送られるので、複数ターンの利用では入力トークンの実測値がどれだけ増えるか確かめたい。
+
+#### 構成
+
+`terraform state list` のリソース名を Terraform の定義と照合した。
+
+| 役割 | 対応するリソース・設定 |
+| --- | --- |
+| 画面の配信 | `aws_cloudfront_distribution.website`。`aws_cloudfront_origin_access_control.website` で S3 にアクセスする |
+| 画面ファイルの保存 | `aws_s3_bucket.website` と `aws_s3_object.frontend` など。S3 の直接公開は `aws_s3_bucket_public_access_block.website` で防ぐ |
+| 利用者の認証 | `aws_cognito_user_pool.chatbot`、`aws_cognito_user_pool_client.chatbot`、`aws_cognito_user.allowed[0]` |
+| API の入口 | `aws_api_gateway_rest_api.chatbot`、`aws_api_gateway_method.chat_post`、`aws_api_gateway_authorizer.cognito`、`aws_api_gateway_integration.chat_post` |
+| アプリの処理 | `aws_lambda_function.chat` |
+| 回答の生成 | Lambda が `MODEL_ID` で指定された Bedrock のモデルを呼び出す。Terraform では `aws_iam_role_policy.chat_lambda_bedrock` で呼び出す権限を管理する |
+| ログ | `aws_cloudwatch_log_group.chat_lambda` |
+
+Terraform の state を保存する S3 バケットは、画面ファイル用とは別にセットアップスクリプトで作成した。
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+- 変更したところと理由：テキストの質問に対する回答の内容・長さ・実行時間を比較するため、Terraform の `model_id` を `-var` で `us.amazon.nova-lite-v1:0` から `us.amazon.nova-micro-v1:0` に上書きした。Nova Micro は同じ `InvokeModel` の形式で呼び出せる。`us-east-1` の標準オンデマンド料金は、100 万トークンあたり入力 0.035 USD、出力 0.14 USD。[AWS の Nova Micro モデル仕様](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html) · [Nova Micro のリージョン別単価](https://www.modeleol.com/models/amazon-nova-micro#regions-and-on-demand-prices)
+- plan の差分（最後の行と、変わるリソース）：`Plan: 0 to add, 1 to change, 0 to destroy.`。`aws_lambda_function.chat` の環境変数 `MODEL_ID` の値だけが更新され、同じ値を参照する Terraform の出力 `model_id` も変わった。保存した plan の適用後は `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.` と表示された。
+- 変更の前後の結果（同じ質問での違い）：AWS CLI で Lambda を直接呼び出し、履歴を空にして「桃太郎の話を3行で教えてください。」を各モデルに送った。どちらも Lambda の応答は `200` で、`stopReason` は `end_turn` だった。
+
+|  | 変更前の Nova Lite | 変更後の Nova Micro |
+| --- | --- | --- |
+| 入力 / 出力トークン | 12 / 94 | 12 / 52 |
+| Lambda の `Duration` | 3,118.62 ms | 2,548.56 ms |
+| 回答の内容 | 桃太郎の誕生から鬼退治の後までを説明した | 犬・猿・キジを挙げて1文にまとめ、回答中に英語の `spirits` が混ざった |
+
+今回の比較ではどちらも改行がなく、指定した3行の形式には従わなかった。各モデル1回の計測で、どちらもコールドスタートがあった。復元後に同じ質問をしたときの Nova Lite の出力は163トークンで、同じモデルでも回答の長さが変わった。
+
+- 戻し方と、戻した結果：`-var` を外し、`terraform.tfvars` の元の Nova Lite の値で plan を作成した。差分は `MODEL_ID` を Nova Lite に戻す更新1件（`Plan: 0 to add, 1 to change, 0 to destroy.`）だった。適用後に同じ質問で `200` の応答が返り、ログで `Using model: us.amazon.nova-lite-v1:0` を確認した。再度 `terraform plan` を実行すると `No changes. Your infrastructure matches the configuration.` と表示された。
 
 ### 発展1 の記録
 
