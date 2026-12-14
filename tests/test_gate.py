@@ -43,6 +43,19 @@ def test_case_passes_with_citation(monkeypatch):
     assert r["retrieved"] == [(2, 52)]
 
 
+def test_case_checks_every_page_against_its_lecture(monkeypatch):
+    second_page = {"page_id": "lec02-main-p051", "lecture": 2, "page": 51, "content": "LoRA の説明"}
+    same_page_other_lecture = {"page_id": "lec03-main-p099", "lecture": 3, "page": 99, "content": "別の講義資料"}
+    monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT, second_page, same_page_other_lecture])
+
+    valid = gate.run_case(agent_module.agent, CASE, fake_model("（第2回・PDF p.52, p.51）"))
+    assert valid["passed"]
+
+    invalid = gate.run_case(agent_module.agent, CASE, fake_model("（第2回・PDF p.52, p.99）"))
+    assert not invalid["passed"]
+    assert [name for name, passed in invalid["checks"].items() if not passed] == ["cited_pages_retrieved"]
+
+
 def test_case_result_can_be_saved_as_json(monkeypatch):
     """結果は MLflow とベースラインのファイルに JSON で保存する。保存できない型が混ざらないこと。"""
     from decimal import Decimal
